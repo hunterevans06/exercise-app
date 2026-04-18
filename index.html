@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exercise Tracker - Vue</title>
+
+  
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+
+ 
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="container">
+      <header>
+        <h1>Exercise Tracker</h1>
+        <p>Log your workouts and watch your progress — built with Vue.js</p>
+      </header>
+
+      <!-- Add form -->
+      <section class="card">
+        <h2>Add New Exercise</h2>
+
+        <form @submit.prevent="addExercise">
+          <div class="type-toggle" role="radiogroup" aria-label="Exercise type">
+            <input type="radio" id="type-time" value="time" v-model="form.type" />
+            <label for="type-time">Time Based</label>
+            <input type="radio" id="type-strength" value="strength" v-model="form.type" />
+            <label for="type-strength">Sets / Reps / Weight</label>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="field-label" for="exerciseName">Exercise</label>
+              <input type="text" id="exerciseName" v-model.trim="form.name"
+                     placeholder="e.g. Running, Bench Press" />
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="exerciseDate">Date</label>
+              <input type="date" id="exerciseDate" v-model="form.date" />
+            </div>
+          </div>
+
+          <!-- Time fields -->
+          <div v-if="form.type === 'time'" class="form-grid three">
+            <div class="form-group">
+              <label class="field-label" for="hours">Hours</label>
+              <input type="number" id="hours" min="0" step="1" v-model.number="form.hours" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="minutes">Minutes</label>
+              <input type="number" id="minutes" min="0" max="59" step="1" v-model.number="form.minutes" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="seconds">Seconds</label>
+              <input type="number" id="seconds" min="0" max="59" step="1" v-model.number="form.seconds" placeholder="0" />
+            </div>
+          </div>
+
+          <!-- Strength fields -->
+          <div v-else class="form-grid three">
+            <div class="form-group">
+              <label class="field-label" for="sets">Sets</label>
+              <input type="number" id="sets" min="1" step="1" v-model.number="form.sets" placeholder="3" />
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="reps">Reps</label>
+              <input type="number" id="reps" min="1" step="1" v-model.number="form.reps" placeholder="10" />
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="weight">Weight (lbs)</label>
+              <input type="number" id="weight" min="0" step="0.5" v-model.number="form.weight" placeholder="135" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary">Add Exercise</button>
+          <div class="form-message" :class="formMessage.kind">{{ formMessage.text }}</div>
+        </form>
+      </section>
+
+      <!-- History -->
+      <section class="card">
+        <h2>Workout History</h2>
+
+        <div class="exercise-list" v-if="sortedExercises.length > 0">
+          <transition-group name="list" tag="div" class="exercise-list">
+            <div
+              v-for="ex in sortedExercises"
+              :key="ex.id"
+              class="exercise-item"
+              :class="ex.type === 'time' ? 'type-time' : 'type-strength'"
+            >
+              <div class="exercise-info">
+                <div class="exercise-header">
+                  <span class="exercise-name">{{ ex.name }}</span>
+                  <span class="type-badge" :class="ex.type">
+                    {{ ex.type === 'time' ? 'Time' : 'Strength' }}
+                  </span>
+                </div>
+                <div class="exercise-date">{{ formatDate(ex.date) }}</div>
+
+                <!-- Different display per type -->
+                <div class="exercise-details" v-if="ex.type === 'time'">
+                  <div class="detail-item">
+                    <span class="detail-label">Duration</span>
+                    <span class="time-display">{{ formatDuration(ex.hours, ex.minutes, ex.seconds) }}</span>
+                  </div>
+                </div>
+
+                <div class="exercise-details" v-else>
+                  <div class="detail-item">
+                    <span class="detail-label">Sets</span>
+                    <span class="detail-value">{{ ex.sets }}</span>
+                  </div>
+                  <div class="detail-item">
+                    <span class="detail-label">Reps</span>
+                    <span class="detail-value">{{ ex.reps }}</span>
+                  </div>
+                  <div class="detail-item">
+                    <span class="detail-label">Weight</span>
+                    <span class="detail-value">{{ ex.weight }} lbs</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="exercise-actions">
+                <button class="btn-secondary btn-icon" @click="openEdit(ex.id)">Edit</button>
+                <button class="btn-danger btn-icon" @click="openDelete(ex.id)">Delete</button>
+              </div>
+            </div>
+          </transition-group>
+        </div>
+
+        <div v-else class="empty-state">
+          <div class="empty-state-icon">🏋️</div>
+          <p>No exercises logged yet. Add your first workout above!</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Edit modal -->
+    <transition name="fade">
+      <div v-if="editingId" class="modal-overlay" @click.self="closeEdit">
+        <div class="modal" role="dialog" aria-modal="true">
+          <h2>Edit Exercise</h2>
+          <div class="modal-note">
+            Editing a {{ editForm.type === 'time' ? 'time-based' : 'strength' }} exercise (type cannot be changed)
+          </div>
+
+          <form @submit.prevent="saveEdit">
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="field-label" for="editName">Exercise</label>
+                <input type="text" id="editName" v-model.trim="editForm.name" required />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="editDate">Date</label>
+                <input type="date" id="editDate" v-model="editForm.date" required />
+              </div>
+            </div>
+
+            <div v-if="editForm.type === 'time'" class="form-grid three">
+              <div class="form-group">
+                <label class="field-label" for="editHours">Hours</label>
+                <input type="number" id="editHours" min="0" step="1" v-model.number="editForm.hours" />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="editMinutes">Minutes</label>
+                <input type="number" id="editMinutes" min="0" max="59" step="1" v-model.number="editForm.minutes" />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="editSeconds">Seconds</label>
+                <input type="number" id="editSeconds" min="0" max="59" step="1" v-model.number="editForm.seconds" />
+              </div>
+            </div>
+
+            <div v-else class="form-grid three">
+              <div class="form-group">
+                <label class="field-label" for="editSets">Sets</label>
+                <input type="number" id="editSets" min="1" step="1" v-model.number="editForm.sets" />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="editReps">Reps</label>
+                <input type="number" id="editReps" min="1" step="1" v-model.number="editForm.reps" />
+              </div>
+              <div class="form-group">
+                <label class="field-label" for="editWeight">Weight (lbs)</label>
+                <input type="number" id="editWeight" min="0" step="0.5" v-model.number="editForm.weight" />
+              </div>
+            </div>
+
+            <div class="form-message error" v-if="editError">{{ editError }}</div>
+
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" @click="closeEdit">Cancel</button>
+              <button type="submit" class="btn-primary" style="width:auto; margin:0;">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </transition>
+
+    <!-- Delete confirm modal -->
+    <transition name="fade">
+      <div v-if="pendingDeleteId" class="modal-overlay" @click.self="closeDelete">
+        <div class="modal" role="dialog" aria-modal="true">
+          <h2>Delete Exercise</h2>
+          <p class="confirm-text">
+            Are you sure you want to delete
+            <span class="confirm-name">{{ pendingDeleteName }}</span>?
+            This cannot be undone.
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" @click="closeDelete">Cancel</button>
+            <button type="button" class="btn-danger" @click="confirmDelete">Delete</button>
+          </div>
+        </div>
+      </div>
+    </transition>
+  </div>
+
+  <!-- External Vue application logic -->
+  <script src="app.js"></script>
+</body>
+</html>
